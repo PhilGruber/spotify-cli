@@ -1,1 +1,6 @@
 .env
+*.deb
+deb
+.version
+spotify-cli
+bump-version-and-push-to-repo.zsh
