@@ -1,6 +1,6 @@
 # Spotify CLI
 
-A non-interactive Go client for searching Spotify and controlling playback on Spotify Connect devices. Playback and search commands never prompt or read stdin. First-run authentication opens a browser when a client ID and secret are available but no refresh token is configured. JSON goes to stdout; errors go to stderr with exit status 1. Built with the Go standard library.
+A non-interactive Go client for searching Spotify and controlling playback on Spotify Connect devices. Playback and search commands never prompt or read stdin. First-run authentication opens a browser when a client ID and secret are available but no refresh token is configured. Commands print plain text to stdout. Errors go to stderr with exit status 1. Built with the Go standard library.
 
 ## Build
 
@@ -71,9 +71,11 @@ Flags go **before** positional arguments. Quote device names containing spaces.
 ./spotify pause
 ```
 
-Search returns Spotify's JSON response, including item URIs, pagination and metadata. Limits are 1–10 per type; offset is 0–1000. Playback accepts Spotify URIs and HTTPS `open.spotify.com` track/album/playlist URLs, including share query parameters and localized URLs. It does not guess a song from a title: search first and pass the chosen URI.
+Search prints a table with columns `type`, `artist`, `name`, and `spotify_id`. Track rows use the `artist` type and show the track title under `name`. Artist-only results show the artist name under `artist` and leave `name` blank. Playlist rows leave `artist` blank. Limits are 1–10 per type and offset is 0–1000.
 
-`connect` transfers playback without starting paused playback unless `--play` is supplied. `play --device` directly targets the chosen device. Duplicate device names fail with an error; use an ID to disambiguate. Device IDs may change, so discover them again when needed. Successful playback commands output `{"ok":true}`, meaning Spotify accepted the request.
+Playback accepts Spotify URIs and HTTPS `open.spotify.com` track/album/playlist URLs, including share query parameters and localized URLs. To play a search result, use its ID in a URI such as `spotify:track:ID`, `spotify:album:ID`, or `spotify:playlist:ID`.
+
+`connect` transfers playback without starting paused playback unless `--play` is supplied. `play --device` directly targets the chosen device. Duplicate device names fail with an error; use an ID to disambiguate. Device IDs may change, so discover them again when needed. The `devices` command prints device names, IDs, and whether each device is restricted. Successful transfer and playback commands print `OK`.
 
 ## Spotify Connect limits
 

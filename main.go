@@ -14,10 +14,11 @@ import (
 	"os/signal"
 	"regexp"
 	"strings"
+	"text/tabwriter"
 	"time"
 )
 
-const usage = `spotify: non-interactive Spotify controller (JSON output)
+const usage = `spotify: non-interactive Spotify controller (plain-text output)
 
 Commands (flags must precede positional arguments):
   search [--type track,album,playlist] [--limit 10] [--offset 0] QUERY
@@ -174,7 +175,7 @@ func (c *client) request(ctx context.Context, method, path string, body any) (js
 			return nil, fmt.Errorf("Spotify HTTP %d: %s", resp.StatusCode, message)
 		}
 		if len(bytes.TrimSpace(data)) == 0 {
-			return json.RawMessage(`{"ok":true}`), nil
+			return nil, nil
 		}
 		if !json.Valid(data) {
 			return nil, errors.New("Spotify returned invalid JSON")
@@ -348,10 +349,67 @@ func run(ctx context.Context, args []string, out, errOut io.Writer, c *client) e
 	if err != nil {
 		return err
 	}
-	var pretty bytes.Buffer
-	if err = json.Indent(&pretty, data, "", "  "); err != nil {
+	switch cmd {
+	case "search":
+		return printSearch(out, data, kind)
+	case "devices":
+		var list struct {
+			Devices []device `json:"devices"`
+		}
+		if err := json.Unmarshal(data, &list); err != nil {
+			return err
+		}
+		table := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(table, "name\tspotify_id\trestricted")
+		for _, d := range list.Devices {
+			fmt.Fprintf(table, "%s\t%s\t%t\n", tableCell(d.Name), d.ID, d.Restricted)
+		}
+		return table.Flush()
+	default:
+		_, err := fmt.Fprintln(out, "OK")
 		return err
 	}
-	_, err = fmt.Fprintln(out, pretty.String())
-	return err
+}
+
+var tableCell = strings.NewReplacer("\t", " ", "\n", " ", "\r", " ", "\v", " ", "\f", " ", "\xff", "�").Replace
+
+func printSearch(out io.Writer, data json.RawMessage, kinds string) error {
+	type artist struct {
+		Name string `json:"name"`
+	}
+	var results map[string]struct {
+		Items []*struct {
+			ID      string   `json:"id"`
+			Name    string   `json:"name"`
+			Artists []artist `json:"artists"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(data, &results); err != nil {
+		return err
+	}
+
+	table := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(table, "type\tartist\tname\tspotify_id")
+	for _, kind := range strings.Split(kinds, ",") {
+		label := kind
+		if kind == "track" {
+			label = "artist"
+		}
+		for _, item := range results[kind+"s"].Items {
+			if item == nil {
+				continue
+			}
+			names := make([]string, 0, len(item.Artists))
+			for _, artist := range item.Artists {
+				names = append(names, artist.Name)
+			}
+			name := item.Name
+			if kind == "artist" {
+				names = append(names, name)
+				name = ""
+			}
+			fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", label, tableCell(strings.Join(names, ", ")), tableCell(name), item.ID)
+		}
+	}
+	return table.Flush()
 }

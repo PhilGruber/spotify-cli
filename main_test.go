@@ -15,14 +15,16 @@ func TestCommands(t *testing.T) {
 	for _, tc := range []struct {
 		args                     []string
 		method, path, key, value string
+		response, output         string
 	}{
-		{[]string{"search", "--type", "album", "Miles Davis"}, "GET", "/search", "q", "Miles Davis"},
-		{[]string{"devices"}, "GET", "/me/player/devices", "", ""},
-		{[]string{"play", "spotify:track:0123456789012345678901"}, "PUT", "/me/player/play", "uris", "spotify:track:0123456789012345678901"},
-		{[]string{"play", "https://open.spotify.com/album/0123456789012345678901?si=test"}, "PUT", "/me/player/play", "context_uri", "spotify:album:0123456789012345678901"},
-		{[]string{"play", "spotify:playlist:0123456789012345678901"}, "PUT", "/me/player/play", "context_uri", "spotify:playlist:0123456789012345678901"},
-		{[]string{"play"}, "PUT", "/me/player/play", "", ""},
-		{[]string{"pause"}, "PUT", "/me/player/pause", "", ""},
+		{[]string{"search", "--type", "album", "Miles Davis"}, "GET", "/search", "q", "Miles Davis", `{"albums":{"items":[{"name":"Kind of Blue","id":"album-id","artists":[{"name":"Miles Davis"}]}]}}`, "type   artist       name          spotify_id\nalbum  Miles Davis  Kind of Blue  album-id\n"},
+		{[]string{"search", "--type", "track,playlist,artist", "Miles"}, "GET", "/search", "q", "Miles", `{"tracks":{"items":[{"name":"So What","id":"track-id","artists":[{"name":"Miles"},{"name":"John"}]}]},"playlists":{"items":[null,{"name":"Jazz","id":"playlist-id"}]},"artists":{"items":[{"name":"Miles","id":"artist-id"}]}}`, "type      artist       name     spotify_id\nartist    Miles, John  So What  track-id\nplaylist               Jazz     playlist-id\nartist    Miles                 artist-id\n"},
+		{[]string{"devices"}, "GET", "/me/player/devices", "", "", `{"devices":[{"name":"Office","id":"id1","is_restricted":true}]}`, "name    spotify_id  restricted\nOffice  id1         true\n"},
+		{[]string{"play", "spotify:track:0123456789012345678901"}, "PUT", "/me/player/play", "uris", "spotify:track:0123456789012345678901", "", "OK\n"},
+		{[]string{"play", "https://open.spotify.com/album/0123456789012345678901?si=test"}, "PUT", "/me/player/play", "context_uri", "spotify:album:0123456789012345678901", "", "OK\n"},
+		{[]string{"play", "spotify:playlist:0123456789012345678901"}, "PUT", "/me/player/play", "context_uri", "spotify:playlist:0123456789012345678901", "", "OK\n"},
+		{[]string{"play"}, "PUT", "/me/player/play", "", "", "", "OK\n"},
+		{[]string{"pause"}, "PUT", "/me/player/pause", "", "", "", "OK\n"},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			calls := 0
@@ -38,7 +40,7 @@ func TestCommands(t *testing.T) {
 					if tc.key != "" && r.URL.Query().Get(tc.key) != tc.value {
 						t.Error("wrong query")
 					}
-					io.WriteString(w, `{"items":[]}`)
+					io.WriteString(w, tc.response)
 					return
 				}
 				var body map[string]json.RawMessage
@@ -71,8 +73,8 @@ func TestCommands(t *testing.T) {
 			if calls != 1 {
 				t.Errorf("calls %d", calls)
 			}
-			if !json.Valid(out.Bytes()) {
-				t.Errorf("invalid output %s", out.String())
+			if out.String() != tc.output {
+				t.Errorf("output %q, want %q", out.String(), tc.output)
 			}
 		})
 	}
